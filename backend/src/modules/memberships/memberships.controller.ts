@@ -12,6 +12,7 @@ import { Request } from 'express';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MembershipsService } from './memberships.service';
+import { ApiBearerAuth } from '@nestjs/swagger';
 
 interface AuthenticatedRequest extends Request {
   user: {
@@ -24,6 +25,8 @@ interface AuthenticatedRequest extends Request {
   path: 'memberships',
   version: '1',
 })
+@ApiBearerAuth()
+
 @UseGuards(JwtAuthGuard)
 export class MembershipsController {
   constructor(

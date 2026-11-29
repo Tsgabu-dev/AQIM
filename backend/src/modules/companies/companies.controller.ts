@@ -2,9 +2,13 @@
 import {
   Body,
   Controller,
+  Get,
   Post,
+  Patch,
+  Param,
   Req,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -22,12 +26,10 @@ interface AuthenticatedRequest extends Request {
 
 @ApiTags('Companies')
 @ApiBearerAuth()
-
 @Controller({
   path: 'companies',
   version: '1',
 })
-
 @UseGuards(JwtAuthGuard)
 export class CompaniesController {
   constructor(
@@ -44,4 +46,46 @@ export class CompaniesController {
       dto,
     );
   }
+
+  @Get(':companyId')
+  getCompany(
+    @Req() request: AuthenticatedRequest,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+  ) {
+    return this.companiesService.getCompany(
+      request.user.userId,
+      companyId,
+    );
+  }
+
+  @Get()
+getMyCompanies(
+  @Req() request: AuthenticatedRequest,
+) {
+  return this.companiesService.getMyCompanies(
+    request.user.userId,
+  );
+}
+
+@Patch(':companyId/suspend')
+suspendCompany(
+  @Req() request: AuthenticatedRequest,
+  @Param('companyId', ParseUUIDPipe) companyId: string,
+) {
+  return this.companiesService.suspendCompany(
+    request.user.userId,
+    companyId,
+  );
+}
+
+@Patch(':companyId/activate')
+activateCompany(
+  @Req() request: AuthenticatedRequest,
+  @Param('companyId', ParseUUIDPipe) companyId: string,
+) {
+  return this.companiesService.activateCompany(
+    request.user.userId,
+    companyId,
+  );
+}
 }

@@ -48,6 +48,8 @@ model User {
 
   memberships   Membership[]
   refreshTokens RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+
   sentInvitations Invitation[] @relation("InvitedBy")
   createdProjects Project[] @relation("ProjectCreator")
 
@@ -267,4 +269,25 @@ model Project {
   @@index([companyId, status])
   @@index([createdById])
   @@map("projects")
+}
+
+
+// ================================
+// PASSWORD RESET TOKENS
+// ================================
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(255)
+
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
 }

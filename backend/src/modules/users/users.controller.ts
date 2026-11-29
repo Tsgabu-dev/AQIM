@@ -1,43 +1,45 @@
+
 import {
   Body,
   Controller,
   Get,
-  NotFoundException,
-  Param,
   Patch,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
-import { UsersService } from './users.service';
-import type {
-  UpdateUserProfileInput,
-  UserProfile,
-} from './users.service';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
+import { UsersService } from './users.service';
+import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+
+@ApiTags('Users')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller({
   path: 'users',
   version: '1',
 })
-
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
-  // Tenant and authentication guards will be added before this endpoint is
-  // used outside the development environment.
-  @Get(':id')
-  async getProfile(@Param('id') id: string): Promise<UserProfile> {
-    const profile = await this.usersService.findProfileById(id);
-
-    if (!profile) {
-      throw new NotFoundException('User not found');
-    }
-
-    return profile;
+  // GET CURRENT USER PROFILE
+  @Get('me')
+  async getMyProfile(
+    @Req() request: { user: { userId: string } },
+  ) {
+    return this.usersService.findProfileById(request.user.userId);
   }
 
-  @Patch(':id')
-  async updateProfile(
-    @Param('id') id: string,
-    @Body() input: UpdateUserProfileInput,
-  ): Promise<UserProfile> {
-    return this.usersService.updateProfile(id, input);
+  // UPDATE CURRENT USER PROFILE
+  @Patch('me')
+  async updateMyProfile(
+    @Req() request: { user: { userId: string } },
+    @Body() dto: UpdateUserProfileDto,
+  ) {
+    return this.usersService.updateProfile(
+      request.user.userId,
+      dto,
+    );
   }
 }

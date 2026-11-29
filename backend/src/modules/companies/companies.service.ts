@@ -1,8 +1,11 @@
 
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
+import { UpdateCompanyDto } from './dto/update-company.dto';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateCompanyDto } from './dto/create-company.dto';
 
@@ -11,9 +14,10 @@ export class CompaniesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(userId: string, dto: CreateCompanyDto) {
-    const slug = dto.name
+    const name = dto.name.trim();
+
+    const slug = name
       .toLowerCase()
-      .trim()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
 
@@ -28,15 +32,17 @@ export class CompaniesService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      // 1. Create company
       const company = await tx.company.create({
         data: {
-          name: dto.name,
+          name,
           slug,
           description: dto.description,
         },
       });
 
-      await tx.membership.create({
+      // 2. Create active membership for creator
+      const membership = await tx.membership.create({
         data: {
           userId,
           companyId: company.id,
@@ -45,7 +51,222 @@ export class CompaniesService {
         },
       });
 
+      // 3. Create system Owner role
+      const ownerRole = await tx.role.create({
+        data: {
+          companyId: company.id,
+          name: 'Owner',
+          description: 'Full ownership of the company.',
+          isSystem: true,
+        },
+      });
+
+      // 4. Assign Owner role to creator
+      await tx.membershipRole.create({
+        data: {
+          membershipId: membership.id,
+          roleId: ownerRole.id,
+        },
+      });
+
       return company;
     });
   }
+
+
+async getCompany(userId: string, companyId: string) {
+  const membership = await this.prisma.membership.findFirst({
+    where: {
+      userId,
+      companyId,
+      status: 'ACTIVE',
+    },
+    include: {
+      company: true,
+    },
+  });
+
+  if (!membership) {
+    throw new NotFoundException(
+      'Company not found or you do not have access to it.',
+    );
+  }
+
+  return membership.company;
+}
+
+async getMyCompanies(userId: string) {
+  const memberships = await this.prisma.membership.findMany({
+    where: {
+      userId,
+      status: 'ACTIVE',
+    },
+    include: {
+      company: true,
+    },
+    orderBy: {
+      createdAt: 'desc',
+    },
+  });
+
+  return memberships.map((membership) => membership.company);
+}
+
+
+async updateCompany(
+  userId: string,
+  companyId: string,
+  dto: UpdateCompanyDto,
+) {
+  const membership = await this.prisma.membership.findFirst({
+    where: {
+      userId,
+      companyId,
+      status: 'ACTIVE',
+    },
+  });
+
+  if (!membership) {
+    throw new NotFoundException(
+      'Company not found or you do not have access to it.',
+    );
+  }
+
+  const data: {
+    name?: string;
+    slug?: string;
+    description?: string | null;
+  } = {};
+
+  if (dto.name !== undefined) {
+    const name = dto.name.trim();
+
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    const existingCompany = await this.prisma.company.findFirst({
+      where: {
+        slug,
+        NOT: {
+          id: companyId,
+        },
+      },
+    });
+
+    if (existingCompany) {
+      throw new ConflictException(
+        'A company with this name already exists.',
+      );
+    }
+
+    data.name = name;
+    data.slug = slug;
+  }
+
+  if (dto.description !== undefined) {
+    data.description = dto.description?.trim() || null;
+  }
+
+  return this.prisma.company.update({
+    where: { id: companyId },
+    data,
+  });
+}
+
+async suspendCompany(
+  userId: string,
+  companyId: string,
+) {
+  const membership = await this.prisma.membership.findFirst({
+    where: {
+      userId,
+      companyId,
+      status: 'ACTIVE',
+      membershipRoles: {
+        some: {
+          role: {
+            name: 'Owner',
+            isSystem: true,
+          },
+        },
+      },
+    },
+  });
+
+  if (!membership) {
+    throw new ForbiddenException(
+      'Only the company Owner can suspend this company.',
+    );
+  }
+
+  const company = await this.prisma.company.findUnique({
+    where: { id: companyId },
+  });
+
+  if (!company) {
+    throw new NotFoundException('Company not found.');
+  }
+
+  if (company.status === 'SUSPENDED') {
+    throw new ConflictException('Company is already suspended.');
+  }
+
+  return this.prisma.company.update({
+    where: { id: companyId },
+    data: {
+      status: 'SUSPENDED',
+    },
+  });
+}
+
+
+async activateCompany(
+  userId: string,
+  companyId: string,
+) {
+  const membership = await this.prisma.membership.findFirst({
+    where: {
+      userId,
+      companyId,
+      status: 'ACTIVE',
+      membershipRoles: {
+        some: {
+          role: {
+            name: 'Owner',
+            isSystem: true,
+          },
+        },
+      },
+    },
+  });
+
+  if (!membership) {
+    throw new ForbiddenException(
+      'Only the company Owner can activate this company.',
+    );
+  }
+
+  const company = await this.prisma.company.findUnique({
+    where: { id: companyId },
+  });
+
+  if (!company) {
+    throw new NotFoundException('Company not found.');
+  }
+
+  if (company.status === 'ACTIVE') {
+    throw new ConflictException('Company is already active.');
+  }
+
+  return this.prisma.company.update({
+    where: { id: companyId },
+    data: {
+      status: 'ACTIVE',
+    },
+  });
+}
+
+
 }
