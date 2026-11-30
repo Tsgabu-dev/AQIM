@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -10,7 +11,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Request } from 'express';
+
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../roles-permissions/guards/permissions.guard';
+import { RequirePermissions } from '../roles-permissions/decorators/permissions.decorator';
+
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { ProjectsService } from './projects.service';
@@ -26,13 +31,14 @@ interface AuthenticatedRequest extends Request {
   path: 'companies/:companyId/projects',
   version: '1',
 })
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class ProjectsController {
   constructor(
     private readonly projectsService: ProjectsService,
   ) {}
 
   @Post()
+  @RequirePermissions('project.create')
   createProject(
     @Param('companyId') companyId: string,
     @Body() dto: CreateProjectDto,
@@ -46,6 +52,7 @@ export class ProjectsController {
   }
 
   @Get()
+  @RequirePermissions('project.read')
   getCompanyProjects(
     @Param('companyId') companyId: string,
     @Req() req: AuthenticatedRequest,
@@ -57,6 +64,7 @@ export class ProjectsController {
   }
 
   @Get(':projectId')
+  @RequirePermissions('project.read')
   getProject(
     @Param('companyId') companyId: string,
     @Param('projectId') projectId: string,
@@ -70,6 +78,7 @@ export class ProjectsController {
   }
 
   @Patch(':projectId')
+  @RequirePermissions('project.update')
   updateProject(
     @Param('companyId') companyId: string,
     @Param('projectId') projectId: string,
@@ -85,6 +94,7 @@ export class ProjectsController {
   }
 
   @Delete(':projectId')
+  @RequirePermissions('project.delete')
   deleteProject(
     @Param('companyId') companyId: string,
     @Param('projectId') projectId: string,

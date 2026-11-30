@@ -1,10 +1,15 @@
+
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module';
+import { RolesPermissionsModule } from '../roles-permissions/roles-permissions.module';
 import { ProjectsController } from './projects.controller';
 import { ProjectsService } from './projects.service';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [
+    PrismaModule,
+    RolesPermissionsModule,
+  ],
   controllers: [ProjectsController],
   providers: [ProjectsService],
   exports: [ProjectsService],
