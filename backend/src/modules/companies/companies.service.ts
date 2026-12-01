@@ -59,6 +59,39 @@ export class CompaniesService {
         },
       });
 
+            const projectPermissions = await tx.permission.findMany({
+        where: {
+          key: {
+            in: [
+              'project.create',
+              'project.read',
+              'project.update',
+              'project.delete',
+              'project.member.add',
+              'project.member.read',
+              'project.member.remove',
+            ],
+          },
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      if (projectPermissions.length !== 7) {
+        throw new Error(
+          'Project permissions are missing. Please run the permission seed script.',
+        );
+      }
+
+      await tx.rolePermission.createMany({
+        data: projectPermissions.map((permission) => ({
+          roleId: ownerRole.id,
+          permissionId: permission.id,
+        })),
+        skipDuplicates: true,
+      });
+
       await tx.membershipRole.create({
         data: {
           membershipId: membership.id,

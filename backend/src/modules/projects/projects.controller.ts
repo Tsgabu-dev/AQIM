@@ -19,7 +19,7 @@ import { RequirePermissions } from '../roles-permissions/decorators/permissions.
 import { CreateProjectDto } from './dto/create-project.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { ProjectsService } from './projects.service';
-
+import { ApiBearerAuth } from '@nestjs/swagger';
 interface AuthenticatedRequest extends Request {
   user: {
     userId: string;
@@ -31,6 +31,7 @@ interface AuthenticatedRequest extends Request {
   path: 'companies/:companyId/projects',
   version: '1',
 })
+@ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class ProjectsController {
   constructor(

@@ -6,11 +6,12 @@ import {
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesPermissionsService } from './roles-permissions.service';
-
+import { ApiBearerAuth } from '@nestjs/swagger';
 @Controller({
   path: 'permissions',
   version: '1',
 })
+@ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 export class PermissionsController {
   constructor(

@@ -15,6 +15,7 @@ import { MembershipsModule } from './modules/memberships/memberships.module';
 import { RolesPermissionsModule } from './modules/roles-permissions/roles-permissions.module';
 import { InvitationsModule } from './modules/invitations/invitations.module';
 import { ProjectsModule } from './modules/projects/projects.module';
+import { ProjectMembersModule } from './modules/project-members/project-members.module';
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
@@ -52,6 +53,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RolesPermissionsModule,
     InvitationsModule,
     ProjectsModule,
+    ProjectMembersModule,
   ],
   controllers: [AppController],
   providers: [AppService],
