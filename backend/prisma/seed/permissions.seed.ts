@@ -45,10 +45,31 @@ const permissions = [
     name: 'Remove Project Members',
     description: 'Remove members from a project.',
   },
+
+    {
+    key: 'task.create',
+    name: 'Create Tasks',
+    description: 'Create tasks within a project.',
+  },
+  {
+    key: 'task.read',
+    name: 'View Tasks',
+    description: 'View tasks within a project.',
+  },
+  {
+    key: 'task.update',
+    name: 'Update Tasks',
+    description: 'Update existing project tasks.',
+  },
+  {
+    key: 'task.delete',
+    name: 'Delete Tasks',
+    description: 'Delete tasks within a project.',
+  },
 ];
 
 async function main() {
-  // Create or update project permissions.
+  // Create or update project and task permissions.
   for (const permission of permissions) {
     await prisma.permission.upsert({
       where: { key: permission.key },
@@ -71,7 +92,7 @@ async function main() {
     },
   });
 
-  // Retrieve the four project permission records.
+  // Retrieve all project and task permission records.
   const projectPermissions = await prisma.permission.findMany({
     where: {
       key: {
@@ -83,7 +104,7 @@ async function main() {
     },
   });
 
-  // Assign project permissions without creating duplicates.
+  // Assign permissions without creating duplicates.
   await prisma.rolePermission.createMany({
     data: ownerRoles.flatMap((role) =>
       projectPermissions.map((permission) => ({
@@ -94,7 +115,7 @@ async function main() {
     skipDuplicates: true,
   });
 
-  console.log('Project permissions seeded successfully.');
+  console.log('Project and task permissions seeded successfully.');
   console.log(`Updated ${ownerRoles.length} existing Owner roles.`);
 }
 

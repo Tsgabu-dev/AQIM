@@ -16,6 +16,7 @@ import { RolesPermissionsModule } from './modules/roles-permissions/roles-permis
 import { InvitationsModule } from './modules/invitations/invitations.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { ProjectMembersModule } from './modules/project-members/project-members.module';
+import { TasksModule } from './modules/tasks/tasks.module';
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
@@ -54,6 +55,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     InvitationsModule,
     ProjectsModule,
     ProjectMembersModule,
+    TasksModule,
   ],
   controllers: [AppController],
   providers: [AppService],

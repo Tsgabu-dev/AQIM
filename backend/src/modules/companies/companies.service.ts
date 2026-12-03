@@ -1,4 +1,3 @@
-
 import {
   ConflictException,
   ForbiddenException,
@@ -59,7 +58,8 @@ export class CompaniesService {
         },
       });
 
-            const projectPermissions = await tx.permission.findMany({
+      
+      const ownerPermissions = await tx.permission.findMany({
         where: {
           key: {
             in: [
@@ -70,6 +70,10 @@ export class CompaniesService {
               'project.member.add',
               'project.member.read',
               'project.member.remove',
+              'task.create',
+              'task.read',
+              'task.update',
+              'task.delete',
             ],
           },
         },
@@ -78,14 +82,14 @@ export class CompaniesService {
         },
       });
 
-      if (projectPermissions.length !== 7) {
+      if (ownerPermissions.length !== 11) {
         throw new Error(
-          'Project permissions are missing. Please run the permission seed script.',
+          'Project or task permissions are missing. Please run the permission seed script.',
         );
       }
 
       await tx.rolePermission.createMany({
-        data: projectPermissions.map((permission) => ({
+        data: ownerPermissions.map((permission) => ({
           roleId: ownerRole.id,
           permissionId: permission.id,
         })),
