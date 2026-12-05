@@ -1,16 +1,27 @@
 
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 
-import { UseGuards, Req } from '@nestjs/common';
-import type { Request } from 'express';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { ApiBearerAuth } from '@nestjs/swagger';
+
+@ApiTags('Authentication')
 @Controller({
   path: 'auth',
   version: '1',
@@ -35,16 +46,25 @@ export class AuthController {
 
   @Post('reset-password')
   resetPassword(@Body() dto: ResetPasswordDto) {
-  return this.authService.resetPassword(dto);
+    return this.authService.resetPassword(dto);
   }
 
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  
   @Get('profile')
   getProfile(@Req() request: Request) {
     return request.user;
   }
 
-  
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Patch('change-password')
+  changePassword(
+    @Req() request: Request,
+    @Body() dto: ChangePasswordDto,
+  ) {
+    const user = request.user as { userId: string };
+
+    return this.authService.changePassword(user.userId, dto);
+  }
 }
