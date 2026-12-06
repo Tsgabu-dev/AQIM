@@ -1,5 +1,6 @@
-
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
 import {
   Bell,
   ChevronDown,
@@ -10,6 +11,8 @@ import {
   User,
   LogOut,
 } from 'lucide-react';
+
+import { useAuthStore } from '../../stores/auth.store';
 
 interface TopbarProps {
   onOpenMobileMenu: () => void;
@@ -22,9 +25,28 @@ export default function Topbar({
 }: TopbarProps) {
   const [profileOpen, setProfileOpen] = useState(false);
 
+  const navigate = useNavigate();
+
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
+
+  const displayName = user?.name?.trim() || user?.email || 'AQIM User';
+
+  const initials = displayName
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('');
+
+  const handleSignOut = () => {
+    logout();
+    setProfileOpen(false);
+    navigate('/login', { replace: true });
+  };
+
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-white px-4 sm:px-6 lg:px-8">
-
       {/* Left section */}
       <div className="flex items-center gap-4">
         <button
@@ -40,6 +62,7 @@ export default function Topbar({
           <h1 className="text-lg font-semibold text-brand-900">
             {title}
           </h1>
+
           <p className="hidden text-xs text-muted sm:block">
             Welcome back to AQIM
           </p>
@@ -48,7 +71,6 @@ export default function Topbar({
 
       {/* Right section */}
       <div className="flex items-center gap-2 sm:gap-4">
-
         {/* Search */}
         <div className="relative hidden md:block">
           <Search
@@ -92,15 +114,16 @@ export default function Topbar({
             className="flex items-center gap-2 rounded-md p-1.5 transition hover:bg-background"
           >
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-900 text-sm font-semibold text-white">
-              AM
+              {initials || 'U'}
             </div>
 
             <div className="hidden text-left sm:block">
-              <p className="text-sm font-semibold text-brand-900">
-                Admin Manager
+              <p className="max-w-36 truncate text-sm font-semibold text-brand-900">
+                {displayName}
               </p>
-              <p className="text-xs text-muted">
-                Administrator
+
+              <p className="max-w-36 truncate text-xs text-muted">
+                {user?.email || 'Loading profile...'}
               </p>
             </div>
 
@@ -117,14 +140,19 @@ export default function Topbar({
             <div className="absolute right-0 top-12 w-52 rounded-lg border border-border bg-white py-2 shadow-lg">
               <button
                 type="button"
+                onClick={() => {
+                setProfileOpen(false);
+                navigate('/profile');
+                }}
                 className="flex w-full items-center gap-3 px-4 py-2 text-sm text-brand-900 hover:bg-background"
-              >
-                <User size={17} />
-                My Profile
+             >
+              <User size={17} />
+              My Profile
               </button>
 
               <button
                 type="button"
+                onClick={() => setProfileOpen(false)}
                 className="flex w-full items-center gap-3 px-4 py-2 text-sm text-brand-900 hover:bg-background"
               >
                 <Settings size={17} />
@@ -135,6 +163,7 @@ export default function Topbar({
 
               <button
                 type="button"
+                onClick={handleSignOut}
                 className="flex w-full items-center gap-3 px-4 py-2 text-sm text-red-600 hover:bg-red-50"
               >
                 <LogOut size={17} />

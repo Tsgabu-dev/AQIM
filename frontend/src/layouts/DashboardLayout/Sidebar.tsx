@@ -13,6 +13,7 @@ import {
   Users,
   X,
   Bell,
+  UserRound,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -38,6 +39,7 @@ const navigationGroups = [
       { label: 'Team Members', icon: Users, href: '#team' },
       { label: 'Invitations', icon: Mail, href: '#invitations' },
       { label: 'Documents', icon: FileText, href: '#documents' },
+      { label: 'My Profile', icon: UserRound, href: '/profile' },
     ],
   },
   {

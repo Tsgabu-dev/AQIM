@@ -1,5 +1,6 @@
+
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
@@ -22,8 +23,16 @@ interface ApiErrorResponse {
   message?: string | string[];
 }
 
+interface LoginLocationState {
+  message?: string;
+}
+
 function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const successMessage = (location.state as LoginLocationState | null)?.message;
+
   const accessToken = useAuthStore((state) => state.accessToken);
   const setAccessToken = useAuthStore((state) => state.setAccessToken);
 
@@ -135,6 +144,15 @@ function Login() {
               Enter your account details to access your construction workspace.
             </p>
           </div>
+
+          {successMessage && (
+            <div
+              role="status"
+              className="mb-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+            >
+              {successMessage}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
