@@ -16,7 +16,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CompaniesService } from './companies.service';
 import { CreateCompanyDto } from './dto/create-company.dto';
-
+import { UpdateCompanyDto } from './dto/update-company.dto';
 interface AuthenticatedRequest extends Request {
   user: {
     userId: string;
@@ -64,6 +64,19 @@ getMyCompanies(
 ) {
   return this.companiesService.getMyCompanies(
     request.user.userId,
+  );
+}
+
+@Patch(':companyId')
+updateCompany(
+  @Req() request: AuthenticatedRequest,
+  @Param('companyId', ParseUUIDPipe) companyId: string,
+  @Body() dto: UpdateCompanyDto,
+) {
+  return this.companiesService.updateCompany(
+    request.user.userId,
+    companyId,
+    dto,
   );
 }
 
