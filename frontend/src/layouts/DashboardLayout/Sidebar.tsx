@@ -36,6 +36,7 @@ const navigationGroups = [
   {
     title: 'Organization',
     items: [
+      { label: 'Company Management', icon: Building2, href: '/companies' },
       { label: 'Team Members', icon: Users, href: '#team' },
       { label: 'Invitations', icon: Mail, href: '#invitations' },
       { label: 'Documents', icon: FileText, href: '#documents' },
