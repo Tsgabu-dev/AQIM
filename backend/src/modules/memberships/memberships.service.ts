@@ -54,7 +54,8 @@ export class MembershipsService {
     });
   }
 
-  // List all members of a company.
+ 
+  // List all members of a company with their assigned roles.
   async getCompanyMembers(
     companyId: string,
     requesterId: string,
@@ -62,12 +63,27 @@ export class MembershipsService {
     await this.ensureActiveMember(companyId, requesterId);
 
     return this.prisma.membership.findMany({
-      where: { companyId },
+      where: {
+        companyId,
+      },
       include: {
         user: {
           select: {
             id: true,
+            name: true,
             email: true,
+          },
+        },
+        membershipRoles: {
+          include: {
+            role: {
+              select: {
+                id: true,
+                name: true,
+                description: true,
+                isSystem: true,
+              },
+            },
           },
         },
       },
@@ -177,6 +193,7 @@ export class MembershipsService {
     });
   }
 
+  
   // Allow a user to leave a company.
   async leaveCompany(
     membershipId: string,
@@ -188,12 +205,48 @@ export class MembershipsService {
         userId,
         status: 'ACTIVE',
       },
+      include: {
+        membershipRoles: {
+          include: {
+            role: true,
+          },
+        },
+      },
     });
 
     if (!membership) {
       throw new NotFoundException(
         'Active membership not found.',
       );
+    }
+
+    const isOwner = membership.membershipRoles.some(
+      (membershipRole) =>
+        membershipRole.role.isSystem &&
+        membershipRole.role.name === 'Owner',
+    );
+
+    if (isOwner) {
+      const activeOwners = await this.prisma.membership.count({
+        where: {
+          companyId: membership.companyId,
+          status: 'ACTIVE',
+          membershipRoles: {
+            some: {
+              role: {
+                isSystem: true,
+                name: 'Owner',
+              },
+            },
+          },
+        },
+      });
+
+      if (activeOwners <= 1) {
+        throw new ConflictException(
+          'The last company Owner cannot leave. Transfer ownership first.',
+        );
+      }
     }
 
     const activeMembers = await this.prisma.membership.count({
@@ -205,7 +258,7 @@ export class MembershipsService {
 
     if (activeMembers <= 1) {
       throw new ConflictException(
-        'The last active company member cannot leave. Transfer company administration first.',
+        'The last active company member cannot leave.',
       );
     }
 
@@ -213,4 +266,64 @@ export class MembershipsService {
       where: { id: membershipId },
     });
   }
+
+
+  // Remove a member from a company.
+  async removeMember(
+    companyId: string,
+    membershipId: string,
+    requesterId: string,
+  ) {
+    const requester = await this.ensureActiveMember(
+      companyId,
+      requesterId,
+    );
+
+    const membership = await this.prisma.membership.findFirst({
+      where: {
+        id: membershipId,
+        companyId,
+        status: 'ACTIVE',
+      },
+      include: {
+        membershipRoles: {
+          include: {
+            role: true,
+          },
+        },
+      },
+    });
+
+    if (!membership) {
+      throw new NotFoundException(
+        'Active company membership not found.',
+      );
+    }
+
+    if (membership.userId === requester.userId) {
+      throw new ConflictException(
+        'You cannot remove yourself through this endpoint. Use the leave company endpoint.',
+      );
+    }
+
+    const isOwner = membership.membershipRoles.some(
+      (membershipRole) =>
+        membershipRole.role.isSystem &&
+        membershipRole.role.name === 'Owner',
+    );
+
+    if (isOwner) {
+      throw new ForbiddenException(
+        'Company Owners cannot be removed through this endpoint. Ownership must be transferred first.',
+      );
+    }
+
+    return this.prisma.membership.delete({
+      where: {
+        id: membershipId,
+      },
+    });
+  }
+
+
 }

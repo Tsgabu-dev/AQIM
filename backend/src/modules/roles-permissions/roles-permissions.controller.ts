@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -11,9 +12,13 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from './guards/permissions.guard';
+import { RequirePermissions } from './decorators/permissions.decorator';
+
 import { RolesPermissionsService } from './roles-permissions.service';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
@@ -27,17 +32,20 @@ interface AuthenticatedRequest extends Request {
   };
 }
 
+@ApiTags('Roles and Permissions')
+@ApiBearerAuth()
 @Controller({
   path: 'companies/:companyId/roles',
   version: '1',
 })
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class RolesPermissionsController {
   constructor(
     private readonly service: RolesPermissionsService,
   ) {}
 
   @Post()
+  @RequirePermissions('role.create')
   createRole(
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Body() dto: CreateRoleDto,
@@ -51,6 +59,7 @@ export class RolesPermissionsController {
   }
 
   @Get()
+  @RequirePermissions('role.read')
   getCompanyRoles(
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Req() req: AuthenticatedRequest,
@@ -62,6 +71,7 @@ export class RolesPermissionsController {
   }
 
   @Get(':roleId')
+  @RequirePermissions('role.read')
   getRole(
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Param('roleId', ParseUUIDPipe) roleId: string,
@@ -75,6 +85,7 @@ export class RolesPermissionsController {
   }
 
   @Patch(':roleId')
+  @RequirePermissions('role.update')
   updateRole(
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Param('roleId', ParseUUIDPipe) roleId: string,
@@ -90,6 +101,7 @@ export class RolesPermissionsController {
   }
 
   @Delete(':roleId')
+  @RequirePermissions('role.delete')
   deleteRole(
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Param('roleId', ParseUUIDPipe) roleId: string,
@@ -103,6 +115,7 @@ export class RolesPermissionsController {
   }
 
   @Put(':roleId/permissions')
+  @RequirePermissions('role.permission.manage')
   assignPermissions(
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Param('roleId', ParseUUIDPipe) roleId: string,
@@ -118,6 +131,7 @@ export class RolesPermissionsController {
   }
 
   @Post(':roleId/members/:membershipId')
+  @RequirePermissions('role.assign')
   assignRole(
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Param('roleId', ParseUUIDPipe) roleId: string,
@@ -133,6 +147,7 @@ export class RolesPermissionsController {
   }
 
   @Delete(':roleId/members/:membershipId')
+  @RequirePermissions('role.assign')
   removeRole(
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Param('roleId', ParseUUIDPipe) roleId: string,

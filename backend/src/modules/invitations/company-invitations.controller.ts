@@ -1,15 +1,22 @@
+
 import {
   Body,
   Controller,
   Delete,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
+
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from '../roles-permissions/guards/permissions.guard';
+import { RequirePermissions } from '../roles-permissions/decorators/permissions.decorator';
+
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 import { InvitationsService } from './invitations.service';
 
@@ -20,19 +27,22 @@ interface AuthenticatedRequest extends Request {
   };
 }
 
+@ApiTags('Company Invitations')
+@ApiBearerAuth()
 @Controller({
   path: 'companies/:companyId/invitations',
   version: '1',
 })
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class CompanyInvitationsController {
   constructor(
     private readonly invitationsService: InvitationsService,
   ) {}
 
   @Post()
+  @RequirePermissions('invitation.create')
   createInvitation(
-    @Param('companyId') companyId: string,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
     @Body() dto: CreateInvitationDto,
     @Req() req: AuthenticatedRequest,
   ) {
@@ -44,8 +54,9 @@ export class CompanyInvitationsController {
   }
 
   @Get()
+  @RequirePermissions('invitation.read')
   getCompanyInvitations(
-    @Param('companyId') companyId: string,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
     @Req() req: AuthenticatedRequest,
   ) {
     return this.invitationsService.getCompanyInvitations(
@@ -55,9 +66,10 @@ export class CompanyInvitationsController {
   }
 
   @Post(':invitationId/resend')
+  @RequirePermissions('invitation.resend')
   resendInvitation(
-    @Param('companyId') companyId: string,
-    @Param('invitationId') invitationId: string,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('invitationId', ParseUUIDPipe) invitationId: string,
     @Req() req: AuthenticatedRequest,
   ) {
     return this.invitationsService.resendInvitation(
@@ -68,9 +80,10 @@ export class CompanyInvitationsController {
   }
 
   @Delete(':invitationId')
+  @RequirePermissions('invitation.revoke')
   revokeInvitation(
-    @Param('companyId') companyId: string,
-    @Param('invitationId') invitationId: string,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('invitationId', ParseUUIDPipe) invitationId: string,
     @Req() req: AuthenticatedRequest,
   ) {
     return this.invitationsService.revokeInvitation(

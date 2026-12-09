@@ -10,6 +10,7 @@ const adapter = new PrismaPg({
 const prisma = new PrismaClient({ adapter });
 
 const permissions = [
+  // PROJECT PERMISSIONS
   {
     key: 'project.create',
     name: 'Create Projects',
@@ -46,7 +47,8 @@ const permissions = [
     description: 'Remove members from a project.',
   },
 
-    {
+  // TASK PERMISSIONS
+  {
     key: 'task.create',
     name: 'Create Tasks',
     description: 'Create tasks within a project.',
@@ -66,10 +68,76 @@ const permissions = [
     name: 'Delete Tasks',
     description: 'Delete tasks within a project.',
   },
+
+  // MEMBER PERMISSIONS
+  {
+    key: 'member.read',
+    name: 'View Company Members',
+    description: 'View members belonging to a company.',
+  },
+  {
+    key: 'member.remove',
+    name: 'Remove Company Members',
+    description: 'Remove members from a company.',
+  },
+
+  // INVITATION PERMISSIONS
+  {
+    key: 'invitation.read',
+    name: 'View Invitations',
+    description: 'View company invitations.',
+  },
+  {
+    key: 'invitation.create',
+    name: 'Create Invitations',
+    description: 'Invite users to join a company.',
+  },
+  {
+    key: 'invitation.resend',
+    name: 'Resend Invitations',
+    description: 'Resend pending company invitations.',
+  },
+  {
+    key: 'invitation.revoke',
+    name: 'Revoke Invitations',
+    description: 'Revoke company invitations.',
+  },
+
+  // ROLE PERMISSIONS
+  {
+    key: 'role.read',
+    name: 'View Roles',
+    description: 'View company roles and their permissions.',
+  },
+  {
+    key: 'role.create',
+    name: 'Create Roles',
+    description: 'Create custom company roles.',
+  },
+  {
+    key: 'role.update',
+    name: 'Update Roles',
+    description: 'Update custom company roles.',
+  },
+  {
+    key: 'role.delete',
+    name: 'Delete Roles',
+    description: 'Delete custom company roles.',
+  },
+  {
+    key: 'role.assign',
+    name: 'Assign Roles',
+    description: 'Assign roles to company members.',
+  },
+  {
+    key: 'role.permission.manage',
+    name: 'Manage Role Permissions',
+    description: 'Assign or remove permissions from company roles.',
+  },
 ];
 
 async function main() {
-  // Create or update project and task permissions.
+  // Create or update all permissions.
   for (const permission of permissions) {
     await prisma.permission.upsert({
       where: { key: permission.key },
@@ -92,8 +160,8 @@ async function main() {
     },
   });
 
-  // Retrieve all project and task permission records.
-  const projectPermissions = await prisma.permission.findMany({
+  // Retrieve all permission records.
+  const allPermissions = await prisma.permission.findMany({
     where: {
       key: {
         in: permissions.map((permission) => permission.key),
@@ -104,10 +172,10 @@ async function main() {
     },
   });
 
-  // Assign permissions without creating duplicates.
+  // Assign every permission to existing Owner roles.
   await prisma.rolePermission.createMany({
     data: ownerRoles.flatMap((role) =>
-      projectPermissions.map((permission) => ({
+      allPermissions.map((permission) => ({
         roleId: role.id,
         permissionId: permission.id,
       })),
@@ -115,7 +183,8 @@ async function main() {
     skipDuplicates: true,
   });
 
-  console.log('Project and task permissions seeded successfully.');
+  console.log('Permissions seeded successfully.');
+  console.log(`Total permissions: ${allPermissions.length}`);
   console.log(`Updated ${ownerRoles.length} existing Owner roles.`);
 }
 

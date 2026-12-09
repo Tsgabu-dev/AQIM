@@ -1,3 +1,4 @@
+
 import {
   ConflictException,
   ForbiddenException,
@@ -32,6 +33,54 @@ export class RolesPermissionsService {
     }
 
     return membership;
+  }
+
+  // GET THE REQUESTER'S EFFECTIVE COMPANY PERMISSIONS
+  private async getEffectivePermissionKeys(
+    companyId: string,
+    userId: string,
+  ): Promise<Set<string>> {
+    const membership = await this.prisma.membership.findFirst({
+      where: {
+        companyId,
+        userId,
+        status: 'ACTIVE',
+      },
+      select: {
+        membershipRoles: {
+          select: {
+            role: {
+              select: {
+                rolePermissions: {
+                  select: {
+                    permission: {
+                      select: {
+                        key: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!membership) {
+      throw new ForbiddenException(
+        'You are not an active member of this company.',
+      );
+    }
+
+    const permissionKeys =
+      membership.membershipRoles.flatMap((membershipRole) =>
+        membershipRole.role.rolePermissions.map(
+          (rolePermission) => rolePermission.permission.key,
+        ),
+      );
+
+    return new Set(permissionKeys);
   }
 
   private async findCompanyRole(
@@ -137,6 +186,12 @@ export class RolesPermissionsService {
 
     const role = await this.findCompanyRole(companyId, roleId);
 
+    if (role.isSystem) {
+      throw new ConflictException(
+        'System roles cannot be modified.',
+      );
+    }
+
     const name = dto.name?.trim();
 
     if (name && name !== role.name) {
@@ -208,21 +263,43 @@ export class RolesPermissionsService {
     userId: string,
     permissionIds: string[],
   ) {
-    await this.ensureActiveMember(companyId, userId);
+    const requesterPermissions =
+      await this.getEffectivePermissionKeys(companyId, userId);
 
-    await this.findCompanyRole(companyId, roleId);
+    const role = await this.findCompanyRole(companyId, roleId);
+
+    if (role.isSystem) {
+      throw new ConflictException(
+        'Permissions of system roles cannot be modified.',
+      );
+    }
 
     const uniqueIds = [...new Set(permissionIds)];
 
-    const permissions = await this.prisma.permission.count({
+    const permissions = await this.prisma.permission.findMany({
       where: {
         id: { in: uniqueIds },
       },
+      select: {
+        id: true,
+        key: true,
+      },
     });
 
-    if (permissions !== uniqueIds.length) {
+    if (permissions.length !== uniqueIds.length) {
       throw new NotFoundException(
         'One or more permissions were not found.',
+      );
+    }
+
+    const unauthorizedPermissions = permissions.filter(
+      (permission) =>
+        !requesterPermissions.has(permission.key),
+    );
+
+    if (unauthorizedPermissions.length > 0) {
+      throw new ForbiddenException(
+        'You cannot grant permissions that you do not possess.',
       );
     }
 
@@ -251,7 +328,8 @@ export class RolesPermissionsService {
     userId: string,
     roleId: string,
   ) {
-    await this.ensureActiveMember(companyId, userId);
+    const requesterPermissions =
+      await this.getEffectivePermissionKeys(companyId, userId);
 
     const membership = await this.prisma.membership.findFirst({
       where: {
@@ -267,7 +345,26 @@ export class RolesPermissionsService {
       );
     }
 
-    await this.findCompanyRole(companyId, roleId);
+    const role = await this.findCompanyRole(companyId, roleId);
+
+    if (role.isSystem) {
+      throw new ForbiddenException(
+        'System roles cannot be assigned through this endpoint.',
+      );
+    }
+
+    const unauthorizedPermissions = role.rolePermissions.filter(
+      (rolePermission) =>
+        !requesterPermissions.has(
+          rolePermission.permission.key,
+        ),
+    );
+
+    if (unauthorizedPermissions.length > 0) {
+      throw new ForbiddenException(
+        'You cannot assign a role containing permissions that you do not possess.',
+      );
+    }
 
     const existing = await this.prisma.membershipRole.findUnique({
       where: {
@@ -325,7 +422,13 @@ export class RolesPermissionsService {
       throw new NotFoundException('Membership not found.');
     }
 
-    await this.findCompanyRole(companyId, roleId);
+    const role = await this.findCompanyRole(companyId, roleId);
+
+    if (role.isSystem) {
+      throw new ForbiddenException(
+        'System role assignments cannot be removed through this endpoint.',
+      );
+    }
 
     const assignment = await this.prisma.membershipRole.findUnique({
       where: {

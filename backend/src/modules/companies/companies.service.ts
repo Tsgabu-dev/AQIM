@@ -60,31 +60,14 @@ export class CompaniesService {
 
       
       const ownerPermissions = await tx.permission.findMany({
-        where: {
-          key: {
-            in: [
-              'project.create',
-              'project.read',
-              'project.update',
-              'project.delete',
-              'project.member.add',
-              'project.member.read',
-              'project.member.remove',
-              'task.create',
-              'task.read',
-              'task.update',
-              'task.delete',
-            ],
-          },
-        },
         select: {
           id: true,
         },
       });
 
-      if (ownerPermissions.length !== 11) {
+      if (ownerPermissions.length === 0) {
         throw new Error(
-          'Project or task permissions are missing. Please run the permission seed script.',
+          'No permissions found. Please run the permission seed script.',
         );
       }
 
