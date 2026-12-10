@@ -1,3 +1,4 @@
+
 import {
   ConflictException,
   ForbiddenException,
@@ -49,6 +50,7 @@ export class CompaniesService {
         },
       });
 
+      // Create the system Owner role.
       const ownerRole = await tx.role.create({
         data: {
           companyId: company.id,
@@ -58,7 +60,7 @@ export class CompaniesService {
         },
       });
 
-      
+      // Assign all available permissions to the Owner role.
       const ownerPermissions = await tx.permission.findMany({
         select: {
           id: true,
@@ -79,11 +81,60 @@ export class CompaniesService {
         skipDuplicates: true,
       });
 
+      // Assign the Owner role to the company creator.
       await tx.membershipRole.create({
         data: {
           membershipId: membership.id,
           roleId: ownerRole.id,
         },
+      });
+
+      // Create the default system Member role.
+      const memberRole = await tx.role.create({
+        data: {
+          companyId: company.id,
+          name: 'Member',
+          description: 'Default role for company members.',
+          isSystem: true,
+        },
+      });
+
+      // Define the default read-only permissions for Members.
+      const defaultMemberPermissionKeys = [
+        'project.read',
+        'task.read',
+        'project.member.read',
+        'member.read',
+      ];
+
+      const memberPermissions = await tx.permission.findMany({
+        where: {
+          key: {
+            in: defaultMemberPermissionKeys,
+          },
+        },
+        select: {
+          id: true,
+          key: true,
+        },
+      });
+
+      if (
+        memberPermissions.length !==
+        defaultMemberPermissionKeys.length
+      ) {
+        throw new Error(
+          'Some default Member permissions are missing. Please run the permission seed script.',
+        );
+      }
+
+      // Assign the default permissions to the Member role.
+      await tx.rolePermission.createMany({
+        data: memberPermissions.map((permission) => ({
+          roleId: memberRole.id,
+          permissionId: permission.id,
+        })),
+        skipDuplicates: true,
       });
 
       return company;

@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ConflictException,
@@ -6,12 +7,20 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
+
 import { PrismaService } from '../../database/prisma.service';
 import { CreateInvitationDto } from './dto/create-invitation.dto';
 
 @Injectable()
 export class InvitationsService {
   private readonly invitationExpirationDays = 7;
+
+  private readonly defaultMemberPermissionKeys = [
+    'project.read',
+    'task.read',
+    'project.member.read',
+    'member.read',
+  ];
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -25,9 +34,11 @@ export class InvitationsService {
 
   private getExpirationDate(): Date {
     const expiresAt = new Date();
+
     expiresAt.setDate(
       expiresAt.getDate() + this.invitationExpirationDays,
     );
+
     return expiresAt;
   }
 
@@ -114,6 +125,20 @@ export class InvitationsService {
     userId: string,
   ) {
     await this.ensureActiveMember(companyId, userId);
+
+    // Mark expired pending invitations before returning the list.
+    await this.prisma.invitation.updateMany({
+      where: {
+        companyId,
+        status: 'PENDING',
+        expiresAt: {
+          lte: new Date(),
+        },
+      },
+      data: {
+        status: 'EXPIRED',
+      },
+    });
 
     return this.prisma.invitation.findMany({
       where: { companyId },
@@ -245,7 +270,7 @@ export class InvitationsService {
 
     const tokenHash = this.hashToken(token);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const invitation = await tx.invitation.findUnique({
         where: { tokenHash },
       });
@@ -262,15 +287,29 @@ export class InvitationsService {
         );
       }
 
-      if (invitation.expiresAt <= new Date()) {
-        throw new BadRequestException(
-          'This invitation has expired.',
-        );
+      const now = new Date();
+
+      if (invitation.expiresAt <= now) {
+        await tx.invitation.updateMany({
+          where: {
+            id: invitation.id,
+            status: 'PENDING',
+          },
+          data: {
+            status: 'EXPIRED',
+          },
+        });
+
+        // Return instead of throwing so the EXPIRED update commits.
+        return { expired: true as const };
       }
 
       const user = await tx.user.findUnique({
         where: { id: userId },
-        select: { id: true, email: true },
+        select: {
+          id: true,
+          email: true,
+        },
       });
 
       if (!user) {
@@ -279,50 +318,54 @@ export class InvitationsService {
 
       if (
         user.email.trim().toLowerCase() !==
-        invitation.email.toLowerCase()
+        invitation.email.trim().toLowerCase()
       ) {
         throw new ForbiddenException(
           'Your account email does not match the invited email.',
         );
       }
 
-      const membership = await tx.membership.upsert({
-        where: {
-          userId_companyId: {
-            userId,
-            companyId: invitation.companyId,
-          },
-        },
-        create: {
-          userId,
-          companyId: invitation.companyId,
-          status: 'ACTIVE',
-          joinedAt: new Date(),
-        },
-        update: {
-          status: 'ACTIVE',
-          joinedAt: new Date(),
-        },
-        include: {
-          company: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
+      // Check whether the user already has a membership.
+      const existingMembership =
+        await tx.membership.findUnique({
+          where: {
+            userId_companyId: {
+              userId,
+              companyId: invitation.companyId,
             },
           },
-        },
-      });
+        });
 
+      if (existingMembership) {
+        if (existingMembership.status === 'ACTIVE') {
+          throw new ConflictException(
+            'You are already an active member of this company.',
+          );
+        }
+
+        if (
+          existingMembership.status === 'SUSPENDED' ||
+          existingMembership.status === 'REMOVED'
+        ) {
+          throw new ForbiddenException(
+            'Your existing membership is suspended or removed. Contact the company Owner.',
+          );
+        }
+      }
+
+      // Claim the invitation before creating membership records.
+      // Only one concurrent acceptance can successfully claim it.
       const updated = await tx.invitation.updateMany({
         where: {
           id: invitation.id,
           status: 'PENDING',
-          expiresAt: { gt: new Date() },
+          expiresAt: {
+            gt: now,
+          },
         },
         data: {
           status: 'ACCEPTED',
-          acceptedAt: new Date(),
+          acceptedAt: now,
         },
       });
 
@@ -332,10 +375,125 @@ export class InvitationsService {
         );
       }
 
+      // Create or activate an existing INVITED membership.
+      const membership = existingMembership
+        ? await tx.membership.update({
+            where: {
+              id: existingMembership.id,
+            },
+            data: {
+              status: 'ACTIVE',
+              joinedAt: now,
+            },
+            include: {
+              company: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                },
+              },
+            },
+          })
+        : await tx.membership.create({
+            data: {
+              userId,
+              companyId: invitation.companyId,
+              status: 'ACTIVE',
+              joinedAt: now,
+            },
+            include: {
+              company: {
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                },
+              },
+            },
+          });
+
+      // Find the company's system Member role.
+      // Create it if this is an older company without one.
+      const memberRole = await tx.role.upsert({
+        where: {
+          companyId_name: {
+            companyId: invitation.companyId,
+            name: 'Member',
+          },
+        },
+        create: {
+          companyId: invitation.companyId,
+          name: 'Member',
+          description: 'Default role for company members.',
+          isSystem: true,
+        },
+        update: {},
+      });
+
+      if (!memberRole.isSystem) {
+        throw new ConflictException(
+          "The company's Member role is not configured as a system role.",
+        );
+      }
+
+      // Ensure the default Member permissions exist.
+      const memberPermissions = await tx.permission.findMany({
+        where: {
+          key: {
+            in: this.defaultMemberPermissionKeys,
+          },
+        },
+        select: {
+          id: true,
+          key: true,
+        },
+      });
+
+      if (
+        memberPermissions.length !==
+        this.defaultMemberPermissionKeys.length
+      ) {
+        throw new Error(
+          'Some default Member permissions are missing. Please run the permission seed script.',
+        );
+      }
+
+      await tx.rolePermission.createMany({
+        data: memberPermissions.map((permission) => ({
+          roleId: memberRole.id,
+          permissionId: permission.id,
+        })),
+        skipDuplicates: true,
+      });
+
+      // Assign the default Member role to the accepted membership.
+      await tx.membershipRole.createMany({
+        data: [
+          {
+            membershipId: membership.id,
+            roleId: memberRole.id,
+          },
+        ],
+        skipDuplicates: true,
+      });
+
       return {
+        expired: false as const,
         message: 'Invitation accepted successfully.',
         membership,
       };
     });
+
+    if (result.expired) {
+      throw new BadRequestException(
+        'This invitation has expired.',
+      );
+    }
+
+    return {
+      message: result.message,
+      membership: result.membership,
+    };
   }
 }
